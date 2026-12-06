@@ -1,11 +1,12 @@
 import './globals.css'
+import './v2.css'
 import type { Metadata } from 'next'
 import Script from 'next/script'
 import SmoothScroll from '@/components/smooth-scroll'
 
 export const metadata: Metadata = {
-  title: 'Unify Survey Bot — WhatsApp Feedback Engine',
-  description: 'Instant WhatsApp surveys and analytics for communities, campuses, and businesses.',
+  title: 'Unify Survey — surveys that live inside WhatsApp',
+  description: 'Build a survey in minutes. People answer one question at a time, right in WhatsApp.',
 }
 
 export default function RootLayout({
@@ -19,6 +20,11 @@ export default function RootLayout({
     // from SSR HTML on this attribute.
     <html lang="en" suppressHydrationWarning>
       <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:wght@700&display=swap"
+        />
         <Script
           id="theme"
           strategy="beforeInteractive"
