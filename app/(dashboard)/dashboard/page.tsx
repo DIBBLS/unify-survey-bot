@@ -1,84 +1,21 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import type { ComponentProps, ReactNode } from 'react'
-import { createClient } from '@/lib/supabase-server'
 import { HugeiconsIcon } from '@hugeicons/react'
-import {
-  CheckmarkCircle02Icon,
-  PieChartIcon,
-  ClipboardIcon,
-  Clock01Icon,
-  ArrowRight01Icon,
-} from '@hugeicons/core-free-icons'
-import {
-  getSurveysWithStats,
-  getAvgCompletionSeconds,
-  getRecentResponseActivity,
-  getRecentResponses,
-} from '@/lib/queries'
-import { formatDuration, whatsAppLink } from '@/lib/format'
-import { CopyLinkButton, CompletionBar } from '@/components/survey-cells'
-import { ActivityChart } from '@/components/charts/activity-chart'
+import { Alert02Icon, Task01Icon, Message01Icon, PieChartIcon } from '@hugeicons/core-free-icons'
+import { createClient } from '@/lib/supabase-server'
+import { getSurveysWithStats, getAvgCompletionSeconds, getRecentResponseActivity, type SurveyWithStats } from '@/lib/queries'
+import { formatDuration } from '@/lib/format'
 
-const BTN_PRIMARY_SM =
-  'inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-md border border-transparent bg-primary px-3.5 font-sans text-[13px] font-medium text-primary-foreground transition-all duration-150 hover:opacity-[0.85] disabled:cursor-default disabled:opacity-50'
-const CARD = 'rounded-lg border border-border bg-card p-6 text-card-foreground'
-
-const SURVEY_ROW_GRID =
-  'grid-cols-[minmax(200px,2.4fr)_90px_110px_minmax(150px,1.5fr)_160px]'
-
-function StatusPill({ status }: { status: string }) {
-  if (status === 'active') {
-    return (
-      <span className="inline-flex rounded-full bg-primary-soft px-2 py-0.5 text-xs font-medium text-green-text">
-        Live
-      </span>
-    )
-  }
-  if (status === 'draft') {
-    return (
-      <span className="inline-flex rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-        Draft
-      </span>
-    )
-  }
-  return (
-    <span className="inline-flex rounded-full bg-warning-soft px-2 py-0.5 text-xs font-medium text-warning-ink">
-      Closed
-    </span>
-  )
+function StatusBadge({ status }: { status: string }) {
+  const label = status === 'active' ? 'Live' : status === 'draft' ? 'Draft' : 'Closed'
+  return <span className={`u-badge ${status === 'active' ? 'is-live' : ''}`}>{label}</span>
 }
 
-function StatCard({
-  icon: Icon,
-  label,
-  value,
-  sub,
-  subPositive,
-}: {
-  icon: ComponentProps<typeof HugeiconsIcon>['icon']
-  label: string
-  value: ReactNode
-  sub: string
-  subPositive?: boolean
-}) {
-  return (
-    <div className="rounded-lg border border-border bg-card p-6 text-card-foreground">
-      <div
-        role="img"
-        aria-label={label}
-        title={label}
-        className="mb-4 flex h-[36px] w-[36px] items-center justify-center rounded-md bg-primary-tile text-green-text"
-      >
-        <HugeiconsIcon icon={Icon} size={18} color="currentColor" strokeWidth={1.5} />
-      </div>
-      <div className="text-[28px] font-semibold leading-none tabular-nums">{value}</div>
-      <div className={`mt-1.5 text-[13px] ${subPositive ? 'text-green-text' : 'text-muted-foreground'}`}>
-        {sub}
-      </div>
-    </div>
-  )
-}
+const TEMPLATES = [
+  { icon: Task01Icon, title: 'Class feedback', meta: '8 questions · 2 min' },
+  { icon: Message01Icon, title: 'Event RSVP', meta: '5 questions · 1 min' },
+  { icon: PieChartIcon, title: 'Customer feedback', meta: '7 questions · 2 min' },
+]
 
 export default async function DashboardPage() {
   const supabase = await createClient()
@@ -87,197 +24,156 @@ export default async function DashboardPage() {
   } = await supabase.auth.getUser()
   if (!user) redirect('/login')
 
-  const surveys = await getSurveysWithStats(supabase, user.id)
-  const surveyIds = surveys.map((s) => s.id)
+  let surveys: SurveyWithStats[] = []
+  let loadError = false
+  try {
+    surveys = await getSurveysWithStats(supabase, user.id)
+  } catch {
+    loadError = true
+  }
 
-  const [avgSeconds, activity, recent] = await Promise.all([
-    getAvgCompletionSeconds(supabase, surveyIds),
-    getRecentResponseActivity(supabase, surveyIds),
-    getRecentResponses(supabase, surveyIds),
+  const firstName = (user.user_metadata?.full_name || user.email || 'there').split(/[ @]/)[0]
+  const today = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
+
+  // ── First visit: no surveys yet, so no numbers to show ──
+  if (surveys.length === 0) {
+    return (
+      <div className="u-col animate-in" style={{ gap: 24 }}>
+        <div className="u-hide-mobile">
+          <h1 className="u-h1">Welcome, {firstName}</h1>
+          <p className="u-sub">Let’s get your first survey out.</p>
+        </div>
+        <div className="u-welcome">
+          <div className="u-welcome-text" style={{ maxWidth: 560, display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <span className="u-eyebrow is-green">{loadError ? 'Couldn’t load your surveys' : 'No surveys yet'}</span>
+            <div style={{ fontSize: 26, fontWeight: 800, letterSpacing: '-0.02em', lineHeight: 1.2 }}>
+              Your first survey is about three minutes away.
+            </div>
+            <div style={{ fontSize: 14, opacity: 0.6 }}>Tap + to write the questions. We handle WhatsApp, reminders and results.</div>
+          </div>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/box-boy.png" alt="" className="u-mascot" />
+        </div>
+
+        <div className="u-row-between">
+          <h2 className="u-h2">Start from a template</h2>
+          <Link href="/surveys/new" className="u-link">Start blank</Link>
+        </div>
+        <div className="u-grid-3">
+          {TEMPLATES.map((t) => (
+            <Link key={t.title} href="/surveys/new" className="u-card" style={{ textDecoration: 'none', color: 'inherit', display: 'flex', flexDirection: 'column', gap: 18 }}>
+              <span className="u-type-icon"><HugeiconsIcon icon={t.icon} size={19} /></span>
+              <div>
+                <div style={{ fontWeight: 600, fontSize: 16 }}>{t.title}</div>
+                <div className="u-small">{t.meta}</div>
+              </div>
+            </Link>
+          ))}
+        </div>
+
+        <div className="u-card">
+          <h3 className="u-h3" style={{ marginBottom: 14 }}>How it works</h3>
+          <div className="u-grid-3">
+            {[
+              ['Write your questions', 'Like a form, but shorter is better.'],
+              ['Share one link or QR code', 'Status, groups, flyers, slides.'],
+              ['Watch answers arrive', 'Live, question by question.'],
+            ].map(([a, b], i) => (
+              <div key={a} className="u-row" style={{ alignItems: 'flex-start' }}>
+                <span className="u-qnum" style={{ borderRadius: '50%', minWidth: 28, height: 28, background: i === 0 ? 'var(--u-black)' : 'var(--u-surface2)', color: i === 0 ? 'var(--u-green)' : 'var(--u-black)' }}>{i + 1}</span>
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: 14 }}>{a}</div>
+                  <div className="u-small">{b}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  // ── Active account ──
+  const ids = surveys.map((s) => s.id)
+  const [activity, avgSeconds] = await Promise.all([
+    getRecentResponseActivity(supabase, ids, 12).catch(() => []),
+    getAvgCompletionSeconds(supabase, ids).catch(() => null),
   ])
-
-  const totalResponses = surveys.reduce((sum, s) => sum + s.completed, 0)
-  const totalAttempts = surveys.reduce((sum, s) => sum + s.attempts, 0)
-  const avgCompletionRate = totalAttempts > 0 ? Math.round((totalResponses / totalAttempts) * 100) : 0
-  const activeSurveys = surveys.filter((s) => s.status === 'active').length
-  const responsesThisWeek = activity.reduce((sum, a) => sum + a.count, 0)
+  const todayCount = activity.length ? activity[activity.length - 1].count : 0
+  const maxDay = Math.max(1, ...activity.map((a) => a.count))
+  const totalAnswers = surveys.reduce((s, x) => s + x.completed, 0)
+  const totalAttempts = surveys.reduce((s, x) => s + x.attempts, 0)
+  const finishRate = totalAttempts ? Math.round((totalAnswers / totalAttempts) * 100) : 0
+  const live = surveys.filter((s) => s.status === 'active').length
+  const attention = surveys.filter((s) => s.status === 'active' && s.attempts >= 5 && s.completionRate < 60).slice(0, 2)
 
   return (
-    <div className="animate-fade-up">
-      <div className="mb-5 grid gap-5 [grid-template-columns:repeat(auto-fit,minmax(200px,1fr))]">
-        <StatCard
-          icon={CheckmarkCircle02Icon}
-          label="Completed responses"
-          value={totalResponses}
-          sub={`${responsesThisWeek} in the last 7 days`}
-          subPositive
-        />
-        <StatCard
-          icon={PieChartIcon}
-          label="Completion rate"
-          value={`${avgCompletionRate}%`}
-          sub={`${totalAttempts} attempt${totalAttempts === 1 ? '' : 's'} total`}
-        />
-        <StatCard
-          icon={ClipboardIcon}
-          label="Active surveys"
-          value={activeSurveys}
-          sub="100% automated via WhatsApp"
-        />
-        <StatCard
-          icon={Clock01Icon}
-          label="Avg. completion time"
-          value={avgSeconds !== null ? formatDuration(avgSeconds) : '—'}
-          sub={
-            avgSeconds !== null
-              ? `${Math.round(avgSeconds)} seconds total`
-              : 'No completions yet'
-          }
-        />
+    <div className="u-col animate-in" style={{ gap: 20 }}>
+      <div className="u-row-between">
+        <div>
+          <h1 className="u-h1 u-hide-mobile">Home</h1>
+          <p className="u-sub u-hide-mobile">{today}</p>
+        </div>
+        <Link href="/surveys/new" className="u-btn u-btn-amber u-hide-mobile">New survey</Link>
       </div>
 
-      <div className="mb-5 grid gap-5 max-[860px]:grid-cols-1 grid-cols-[2fr_1fr]">
-        <div className={`${CARD}`}>
-          <div className="mb-5 flex items-center justify-between">
-            <div>
-              <h3 className="text-[15px] font-semibold text-foreground">Response activity</h3>
-              <p className="text-[13px] text-muted-foreground">
-                Completed responses over the last 7 days
-              </p>
-            </div>
+      <div className={attention.length ? 'u-split' : ''}>
+        <div className="u-card-dark u-col" style={{ gap: 16 }}>
+          <div className="u-row-between">
+            <span style={{ fontSize: 14, opacity: 0.6 }}>Responses today</span>
+            <span className="u-pill-dark">● {live} live</span>
           </div>
-
-          <ActivityChart data={activity} />
-        </div>
-
-        <div className={`${CARD}`}>
-          <div className="mb-5 flex items-center justify-between">
-            <div>
-              <h3 className="text-[15px] font-semibold text-foreground">Recent responses</h3>
-              <p className="text-[13px] text-muted-foreground">
-                Latest activity across all surveys
-              </p>
-            </div>
-            <Link href="/surveys" className="shrink-0 text-[13px] font-medium text-green-text">
-              View all
-            </Link>
-          </div>
-
-          {recent.length === 0 ? (
-            <p className="text-[13px] text-muted-foreground">No responses yet.</p>
-          ) : (
-            <div className="flex flex-col divide-y divide-border">
-              {recent.map((r) => (
-                <div key={r.id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
-                  <span
-                    aria-hidden="true"
-                    className="flex h-[32px] w-[32px] shrink-0 items-center justify-center rounded-full bg-muted text-[12px] font-semibold text-muted-foreground"
-                  >
-                    {(r.surveyTitle || '?').charAt(0).toUpperCase()}
-                  </span>
-                  <div className="min-w-0 flex-1 overflow-hidden">
-                    <div className="truncate text-[14px] font-medium text-foreground">
-                      {r.surveyTitle}
-                    </div>
-                    <div className="truncate text-[12px] text-muted-foreground">
-                      {r.phone} · {r.time}
-                    </div>
-                  </div>
-                  <span
-                    className={`shrink-0 rounded-full px-2 py-0.5 text-[12px] font-medium ${r.completed ? 'bg-primary-tile text-green-text' : 'bg-destructive-tint text-destructive'}`}
-                  >
-                    {r.completed ? 'Done' : 'Abandoned'}
-                  </span>
-                </div>
+          <div className="u-row" style={{ alignItems: 'flex-end', gap: 24 }}>
+            <span className="u-big" style={{ fontSize: 64 }}>{todayCount}</span>
+            <div className="u-spark u-grow u-hide-mobile">
+              {activity.map((a, i) => (
+                <span key={a.day} title={`${a.day}: ${a.count}`} className={i === activity.length - 1 ? 'is-today' : ''} style={{ height: `${Math.max(6, (a.count / maxDay) * 100)}%` }} />
               ))}
             </div>
-          )}
-        </div>
-      </div>
-
-      <div className={CARD}>
-        <div className="mb-2 flex items-center justify-between gap-4">
-          <div>
-            <h3 className="text-[15px] font-semibold text-foreground">My surveys</h3>
-            <p className="text-[13px] text-muted-foreground">
-              Manage active WhatsApp entry points and track completion.
-            </p>
           </div>
-          <Link
-            href="/surveys"
-            className="inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-md border border-border bg-transparent px-3.5 font-sans text-[13px] font-medium text-foreground transition-colors hover:bg-muted focus-visible:border-ring focus-visible:outline-none"
-          >
-            View all surveys
-          </Link>
+          <div className="u-stat-row">
+            <div><b style={{ fontSize: 18 }}>{totalAnswers.toLocaleString()}</b><span style={{ fontSize: 12, opacity: 0.5 }}>finished answers</span></div>
+            <div><b style={{ fontSize: 18 }}>{finishRate}%</b><span style={{ fontSize: 12, opacity: 0.5 }}>finish rate</span></div>
+            <div><b style={{ fontSize: 18 }}>{avgSeconds != null ? formatDuration(avgSeconds) : '—'}</b><span style={{ fontSize: 12, opacity: 0.5 }}>average time</span></div>
+          </div>
         </div>
 
-        {surveys.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 py-10 text-center">
-            <p className="text-[13px] text-muted-foreground">No surveys yet</p>
-            <Link href="/surveys/new" className={BTN_PRIMARY_SM}>
-              Create survey
-            </Link>
-          </div>
-        ) : (
-          <div className="-mx-3 overflow-x-auto">
-            <div className="min-w-[660px]">
-              <div
-                className={`grid ${SURVEY_ROW_GRID} gap-4 border-b border-border px-3 py-3 text-[13px] font-medium text-muted-foreground`}
-              >
-                <div>Survey</div>
-                <div>Status</div>
-                <div>Responses</div>
-                <div>Completion</div>
-                <div />
-              </div>
-              {surveys.slice(0, 5).map((survey) => (
-                <div
-                  key={survey.id}
-                  className={`grid ${SURVEY_ROW_GRID} items-center gap-4 border-b border-border px-3 py-3.5 transition-colors duration-100 last:border-b-0 hover:bg-foreground-faint`}
-                >
-                  <div className="min-w-0">
-                    <div className="truncate text-sm font-medium text-foreground">
-                      {survey.title}
-                    </div>
-                    <div className="text-xs text-muted-foreground">
-                      {survey.questionsCount} question{survey.questionsCount === 1 ? '' : 's'}
-                    </div>
-                  </div>
-                  <div>
-                    <StatusPill status={survey.status} />
-                  </div>
-                  <div className="whitespace-nowrap text-sm tabular-nums">
-                    <span className="font-semibold text-foreground">{survey.completed}</span>{' '}
-                    <span className="text-muted-foreground">of {survey.attempts}</span>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <CompletionBar percent={survey.completionRate} />
-                    <span
-                      className={`w-9 text-right text-[13px] font-medium tabular-nums ${survey.completionRate === 0 ? 'text-muted-foreground' : 'text-foreground'}`}
-                    >
-                      {survey.completionRate}%
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-end gap-2">
-                    <CopyLinkButton text={whatsAppLink(survey.id)} />
-                    <Link
-                      href={`/surveys/${survey.id}`}
-                      className="inline-flex h-9 items-center gap-1 whitespace-nowrap rounded-md border border-border bg-transparent px-3.5 font-sans text-[13px] font-medium text-foreground transition-colors hover:bg-muted focus-visible:border-ring focus-visible:outline-none"
-                    >
-                      Results
-                      <HugeiconsIcon
-                        icon={ArrowRight01Icon}
-                        size={14}
-                        strokeWidth={1.5}
-                        color="currentColor"
-                      />
-                    </Link>
-                  </div>
+        {attention.length > 0 && (
+          <div className="u-card u-col" style={{ gap: 14 }}>
+            <h3 className="u-h3">Needs your attention</h3>
+            {attention.map((s) => (
+              <Link key={s.id} href={`/surveys/${s.id}`} className="u-row" style={{ alignItems: 'flex-start', textDecoration: 'none', color: 'inherit' }}>
+                <span className="u-type-icon" style={{ background: 'var(--u-amber-bg)', color: 'var(--u-amber-text)', width: 36, height: 36 }}>
+                  <HugeiconsIcon icon={Alert02Icon} size={18} />
+                </span>
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: 14 }}>Many people stop before the end</div>
+                  <div className="u-small">{s.title} · only {s.completionRate}% finish. Check where they drop off.</div>
                 </div>
-              ))}
-            </div>
+              </Link>
+            ))}
           </div>
         )}
+      </div>
+
+      <div className="u-row-between">
+        <h2 className="u-h2">Your surveys</h2>
+        <Link href="/surveys" className="u-link">See all</Link>
+      </div>
+      <div className="u-card u-card-flush">
+        {surveys.slice(0, 6).map((s) => (
+          <Link key={s.id} href={`/surveys/${s.id}`} className="u-list-row">
+            <div className="u-grow">
+              <div style={{ fontWeight: 600, fontSize: 15 }}>{s.title}</div>
+              <div className="u-small">{s.completed} response{s.completed === 1 ? "" : "s"} · {s.questionsCount} questions</div>
+            </div>
+            <span className="u-hide-mobile"><StatusBadge status={s.status} /></span>
+            <div className="u-col" style={{ gap: 4, alignItems: 'flex-end', width: 90 }}>
+              <b style={{ fontSize: 15 }}>{s.attempts ? `${s.completionRate}%` : '—'}</b>
+              <div className="u-bar" style={{ width: 64, flex: 'none' }}><span style={{ width: `${s.completionRate}%` }} /></div>
+            </div>
+          </Link>
+        ))}
       </div>
     </div>
   )

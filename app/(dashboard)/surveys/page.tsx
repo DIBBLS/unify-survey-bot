@@ -1,39 +1,28 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase-server'
-import { getSurveysWithStats } from '@/lib/queries'
-import { whatsAppLink } from '@/lib/format'
-import { CopyLinkButton } from '@/components/survey-cells'
-import { FilterTabs } from '@/components/filter-tabs'
 import { HugeiconsIcon } from '@hugeicons/react'
-import { ArrowRight01Icon } from '@hugeicons/core-free-icons'
+import { PieChartIcon, Search01Icon } from '@hugeicons/core-free-icons'
+import { createClient } from '@/lib/supabase-server'
+import { getSurveysWithStats, type SurveyWithStats } from '@/lib/queries'
+import { whatsAppLink, timeAgo } from '@/lib/format'
+import CopyLink from '@/components/v2/CopyLink'
 
-function StatusPill({ status }: { status: string }) {
-  if (status === 'active') {
-    return (
-      <span className="inline-flex rounded-full bg-primary-soft px-2 py-0.5 text-xs font-medium text-green-text">
-        Live
-      </span>
-    )
-  }
-  if (status === 'draft') {
-    return (
-      <span className="inline-flex rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-        Draft
-      </span>
-    )
-  }
-  return (
-    <span className="inline-flex rounded-full bg-foreground-soft px-2 py-0.5 text-xs font-medium text-muted-foreground">
-      Closed
-    </span>
-  )
+const FILTERS = [
+  { key: 'all', label: 'All' },
+  { key: 'active', label: 'Live' },
+  { key: 'draft', label: 'Drafts' },
+  { key: 'closed', label: 'Closed' },
+]
+
+function StatusBadge({ status }: { status: string }) {
+  const label = status === 'active' ? 'Live' : status === 'draft' ? 'Draft' : 'Closed'
+  return <span className={`u-badge ${status === 'active' ? 'is-live' : ''}`}>{label}</span>
 }
 
 export default async function SurveysPage({
   searchParams,
 }: {
-  searchParams: Promise<{ status?: string }>
+  searchParams: Promise<{ status?: string; q?: string; view?: string }>
 }) {
   const supabase = await createClient()
   const {
@@ -41,118 +30,81 @@ export default async function SurveysPage({
   } = await supabase.auth.getUser()
   if (!user) redirect('/login')
 
-  const { status: statusParam } = await searchParams
-  const status = statusParam ?? 'all'
-  const allSurveys = await getSurveysWithStats(supabase, user.id)
-  const filtered = status === 'all' ? allSurveys : allSurveys.filter((s) => s.status === status)
-  const counts: Record<string, number> = {
-    all: allSurveys.length,
-    active: allSurveys.filter((s) => s.status === 'active').length,
-    draft: allSurveys.filter((s) => s.status === 'draft').length,
-    closed: allSurveys.filter((s) => s.status === 'closed').length,
+  const { status = 'all', q = '', view } = await searchParams
+  let all: SurveyWithStats[] = []
+  let loadError: string | null = null
+  try {
+    all = await getSurveysWithStats(supabase, user.id)
+  } catch (e: any) {
+    loadError = e?.message ?? 'Could not load surveys'
   }
-  const statusLabel = status.charAt(0).toUpperCase() + status.slice(1)
+
+  const counts: Record<string, number> = {
+    all: all.length,
+    active: all.filter((s) => s.status === 'active').length,
+    draft: all.filter((s) => s.status === 'draft').length,
+    closed: all.filter((s) => s.status === 'closed').length,
+  }
+  const term = q.trim().toLowerCase()
+  const shown = all
+    .filter((s) => status === 'all' || s.status === status)
+    .filter((s) => !term || s.title.toLowerCase().includes(term))
 
   return (
-    <div className="animate-fade-up">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-[22px] font-semibold tracking-tight text-foreground">Surveys</h1>
-          <p className="mt-1 text-[13px] text-muted-foreground">Create, deploy, and monitor your WhatsApp survey bots.</p>
+    <div className="u-col animate-in" style={{ gap: 20 }}>
+      <div>
+        <h1 className="u-h1">{view === 'results' ? 'Results' : 'Surveys'}</h1>
+        <p className="u-sub">
+          {view === 'results' ? 'Pick a survey to see its answers.' : `${counts.all} surveys · ${counts.active} collecting answers`}
+        </p>
+      </div>
+
+      <div className="u-row u-wrap">
+        <form action="/surveys" className="u-row" style={{ flex: '1 1 260px', maxWidth: 380, gap: 10, background: 'var(--u-card)', border: '1px solid var(--u-border)', borderRadius: 12, padding: '0 14px', height: 44 }}>
+          <HugeiconsIcon icon={Search01Icon} size={16} color="var(--u-muted)" />
+          {status !== 'all' && <input type="hidden" name="status" value={status} />}
+          <input name="q" defaultValue={q} placeholder="Search your surveys" style={{ border: 0, outline: 'none', flex: 1, font: '400 14px var(--u-font)', background: 'transparent' }} />
+        </form>
+        <div className="u-seg" style={{ overflowX: 'auto', maxWidth: '100%' }}>
+          {FILTERS.map((f) => (
+            <Link key={f.key} href={f.key === 'all' ? '/surveys' : `/surveys?status=${f.key}`} className={status === f.key ? 'is-active' : ''}>
+              {f.label} <span className="u-count">{counts[f.key]}</span>
+            </Link>
+          ))}
         </div>
       </div>
 
-      <FilterTabs counts={counts} active={status} />
+      {loadError && <div className="u-warn">Couldn’t load surveys: {loadError}</div>}
 
-      {filtered.length === 0 ? (
-        allSurveys.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 py-16 text-center">
-            <p className="text-sm font-medium text-foreground">No surveys yet</p>
-            <Link
-              href="/surveys/new"
-              className="inline-flex h-9 items-center whitespace-nowrap rounded-md border border-transparent bg-primary px-3.5 font-sans text-[13px] font-medium text-primary-foreground transition-all duration-150 hover:opacity-[0.85] focus-visible:border-ring focus-visible:outline-none"
-            >
-              Create survey
-            </Link>
-          </div>
-        ) : (
-          <div className="flex flex-col items-center gap-1 py-16 text-center">
-            <p className="text-sm font-medium text-foreground">No {status} surveys</p>
-            <p className="text-[13px] text-muted-foreground">
-              {status === 'draft'
-                ? 'Surveys you save as drafts will show up here.'
-                : `${statusLabel} surveys will show up here.`}
-            </p>
-          </div>
-        )
+      {shown.length === 0 && !loadError ? (
+        <div className="u-card u-col" style={{ alignItems: 'center', textAlign: 'center', padding: 40 }}>
+          <h3 className="u-h3">{all.length === 0 ? 'No surveys yet' : 'Nothing matches'}</h3>
+          <p className="u-sub">{all.length === 0 ? 'Your first one takes about three minutes.' : 'Try another filter or search.'}</p>
+          {all.length === 0 && <Link href="/surveys/new" className="u-btn u-btn-amber">Create a survey</Link>}
+        </div>
       ) : (
-        <div className="grid gap-5 [grid-template-columns:repeat(auto-fill,minmax(280px,1fr))]">
-          {filtered.map((survey) => (
-            <div
-              key={survey.id}
-              className="flex flex-col gap-4 rounded-lg border border-border bg-card p-6 text-card-foreground motion-safe:transition-colors motion-safe:duration-[120ms] hover:border-foreground-line"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <h3 className="break-words text-base font-semibold text-foreground">
-                    <Link
-                      href={`/surveys/${survey.id}`}
-                      className="transition-colors hover:text-green-text focus-visible:underline focus-visible:outline-none"
-                    >
-                      {survey.title}
-                    </Link>
-                  </h3>
-                  {survey.description && (
-                    <p className="mt-0.5 line-clamp-2 text-[13px] text-muted-foreground">
-                      {survey.description}
-                    </p>
-                  )}
-                </div>
-                <div className="shrink-0">
-                  <StatusPill status={survey.status} />
-                </div>
+        <div className="u-grid-3">
+          {shown.map((s) => (
+            <div key={s.id} className="u-card u-col" style={{ gap: 14 }}>
+              <div className="u-row-between">
+                <StatusBadge status={s.status} />
+                <span className="u-small u-subtle">{timeAgo(s.createdAt)}</span>
               </div>
-
-              <div className="grid grid-cols-3 gap-2 border-t border-border pt-4">
-                <div>
-                  <div className="text-xs text-muted-foreground">Questions</div>
-                  <div className="text-lg font-semibold tabular-nums text-foreground">
-                    {survey.questionsCount}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-xs text-muted-foreground">Responses</div>
-                  <div className="text-lg font-semibold tabular-nums text-foreground">
-                    {survey.completed}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-xs text-muted-foreground">Completion</div>
-                  <div className="text-lg font-semibold tabular-nums text-foreground">
-                    {survey.completionRate}%
-                  </div>
-                </div>
+              <Link href={`/surveys/${s.id}`} style={{ textDecoration: 'none', color: 'inherit' }}>
+                <div style={{ fontWeight: 700, fontSize: 18, letterSpacing: '-0.01em' }}>{s.title}</div>
+                <div className="u-small" style={{ marginTop: 4 }}>{s.completed} response{s.completed === 1 ? "" : "s"} · {s.questionsCount} questions</div>
+              </Link>
+              <div className="u-row">
+                <div className="u-bar"><span style={{ width: `${s.completionRate}%` }} /></div>
+                <b style={{ fontSize: 12 }}>{s.attempts ? `${s.completionRate}%` : '—'}</b>
               </div>
-
-              <div className="mt-auto flex items-center justify-between gap-2">
-                <span className="truncate text-xs text-muted-foreground">
-                  Created {new Date(survey.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
-                </span>
-                <div className="flex shrink-0 items-center gap-2">
-                  <CopyLinkButton text={whatsAppLink(survey.id)} />
-                  <Link
-                    href={`/surveys/${survey.id}`}
-                    className="inline-flex h-9 items-center gap-1 whitespace-nowrap rounded-md border border-border bg-transparent px-3.5 font-sans text-[13px] font-medium text-foreground transition-colors hover:bg-muted motion-safe:transition-colors focus-visible:border-ring focus-visible:outline-none"
-                  >
-                    Analytics
-                    <HugeiconsIcon
-                      icon={ArrowRight01Icon}
-                      size={14}
-                      strokeWidth={1.5}
-                      color="currentColor"
-                    />
-                  </Link>
-                </div>
+              <div className="u-row">
+                {s.status === 'active' ? (
+                  <CopyLink text={whatsAppLink(s.id)} label="Share" className="u-btn u-btn-ghost u-btn-sm u-grow" />
+                ) : null}
+                <Link href={`/surveys/${s.id}`} className="u-btn u-btn-ghost u-btn-sm u-grow">
+                  <HugeiconsIcon icon={PieChartIcon} size={15} /> Results
+                </Link>
               </div>
             </div>
           ))}

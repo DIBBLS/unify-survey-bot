@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import SidebarWithChromeTabs from '@/components/sidebar-tabs';
+import AppShell from '@/components/v2/AppShell';
 
 export default function DashboardShell({
   userEmail,
@@ -10,5 +10,5 @@ export default function DashboardShell({
   userEmail: string | null;
   children: ReactNode;
 }) {
-  return <SidebarWithChromeTabs userEmail={userEmail}>{children}</SidebarWithChromeTabs>;
+  return <AppShell userEmail={userEmail}>{children}</AppShell>;
 }
