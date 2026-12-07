@@ -149,27 +149,32 @@ export default async function SurveyResultsPage({
     </div>
   )
 
+  const pct = survey.completionRate
+  const R = 42
+  const C = 2 * Math.PI * R
+
   return (
     <div className="u-col animate-in" style={{ gap: 20 }}>
-      <div className="u-row-between u-wrap">
-        <div className="u-row" style={{ alignItems: 'flex-start' }}>
-          <Link href="/surveys" className="u-icon-btn" aria-label="Back to surveys"><HugeiconsIcon icon={ArrowLeft01Icon} size={17} /></Link>
-          <div>
-            <span className={`u-badge ${isLive ? 'is-live' : ''}`}>{statusLabel}</span>
-            <h1 className="u-h1" style={{ marginTop: 6 }}>{survey.title}</h1>
-          </div>
-        </div>
-        <div className="u-row">
+      <div className="u-row-between">
+        <Link href="/surveys" className="u-icon-btn" aria-label="Back to surveys"><HugeiconsIcon icon={ArrowLeft01Icon} size={17} /></Link>
+        <div className="u-row" style={{ gap: 8 }}>
+          {isLive && !published && <CopyLink text={link} label="Share" className="u-btn u-btn-ghost u-btn-sm" />}
+          <Link href={`/surveys/${survey.id}?tab=edit`} className="u-btn u-btn-ghost u-btn-sm">Edit</Link>
           <ExportMenu surveyId={survey.id} />
         </div>
       </div>
 
-      {(published || isLive) && share}
+      <div>
+        <span className={`u-badge ${isLive ? 'is-live' : ''}`}>{statusLabel}</span>
+        <h1 className="u-h1" style={{ marginTop: 8 }}>{survey.title}</h1>
+      </div>
 
-      <div className="u-seg" style={{ alignSelf: 'flex-start' }}>
-        <Link href={`/surveys/${survey.id}`} className={tab !== 'people' && tab !== 'edit' ? 'is-active' : ''}>Summary</Link>
-        <Link href={`/surveys/${survey.id}?tab=people`} className={tab === 'people' ? 'is-active' : ''}>People</Link>
-        <Link href={`/surveys/${survey.id}?tab=edit`} className={tab === 'edit' ? 'is-active' : ''}>Edit</Link>
+      {published && share}
+
+      <div className="u-seg" style={{ alignSelf: 'stretch', maxWidth: 420 }}>
+        {[['summary', 'Summary'], ['questions', 'Questions'], ['people', 'People']].map(([k, l]) => (
+          <Link key={k} href={k === 'summary' ? `/surveys/${survey.id}` : `/surveys/${survey.id}?tab=${k}`} className={tab === k ? 'is-active' : ''} style={{ flex: 1, justifyContent: 'center' }}>{l}</Link>
+        ))}
       </div>
 
       {tab === 'edit' && (
@@ -194,37 +199,58 @@ export default async function SurveyResultsPage({
         </div>
       )}
 
-      {tab !== 'people' && tab !== 'edit' && (
+      {tab === 'summary' && (
         <>
-          <div className="u-grid-4">
-            <div className="u-stat is-dark"><span className="u-stat-v">{survey.attempts}</span><span className="u-stat-l">started</span></div>
-            <div className="u-stat"><span className="u-stat-v">{survey.completed}</span><span className="u-stat-l">finished</span></div>
-            <div className="u-stat"><span className="u-stat-v">{survey.completionRate}%</span><span className="u-stat-l">finish rate</span></div>
-            <div className="u-stat"><span className="u-stat-v">{survey.avgSeconds != null ? formatDuration(survey.avgSeconds) : '—'}</span><span className="u-stat-l">average time</span></div>
+          <div className="u-card-dark u-row" style={{ gap: 20, borderRadius: 24 }}>
+            <svg width="100" height="100" viewBox="0 0 100 100" aria-label={`${pct}% finish`} style={{ flexShrink: 0 }}>
+              <circle cx="50" cy="50" r={R} fill="none" stroke="rgba(255,255,255,.12)" strokeWidth="10" />
+              <circle cx="50" cy="50" r={R} fill="none" stroke="var(--u-green)" strokeWidth="10" strokeLinecap="round"
+                strokeDasharray={`${(pct / 100) * C} ${C}`} transform="rotate(-90 50 50)" />
+              <text x="50" y="50" textAnchor="middle" fill="#fff" fontSize="22" fontWeight="800" fontFamily="Inter">{pct}%</text>
+              <text x="50" y="66" textAnchor="middle" fill="rgba(255,255,255,.55)" fontSize="10" fontFamily="Inter">finish</text>
+            </svg>
+            <div className="u-col" style={{ gap: 12 }}>
+              <div>
+                <div style={{ fontSize: 28, fontWeight: 800, letterSpacing: '-0.03em' }}>{survey.completed}</div>
+                <div style={{ fontSize: 12, opacity: 0.55 }}>finished · {survey.attempts} started</div>
+              </div>
+              <div>
+                <div style={{ fontSize: 28, fontWeight: 800, letterSpacing: '-0.03em' }}>{survey.avgSeconds != null ? formatDuration(survey.avgSeconds) : '—'}</div>
+                <div style={{ fontSize: 12, opacity: 0.55 }}>average time</div>
+              </div>
+            </div>
           </div>
 
-          <div className="u-split">
-            <div className="u-col" style={{ gap: 16 }}>
-              {survey.questions.map((q, i) => <QuestionCard key={q.id} q={q} n={i + 1} />)}
-              {survey.questions.length === 0 && <div className="u-card u-small">This survey has no questions.</div>}
+          {started > 0 ? (
+            <div className="u-card u-col" style={{ gap: 12 }}>
+              <div className="u-row-between"><h3 className="u-h3">Where people stop</h3><span className="u-small u-subtle">of {started} who started</span></div>
+              {funnel.map((f, i) => (
+                <div key={f.label} className="u-row" style={{ gap: 10 }}>
+                  <span className="u-small" style={{ width: 28, fontWeight: 600 }}>{f.label}</span>
+                  <div className={`u-bar is-thick ${i === worst && worstDrop >= 10 ? 'is-amber' : 'is-black'}`}><span style={{ width: `${f.pct}%` }} /></div>
+                  <b style={{ fontSize: 12, width: 36, textAlign: 'right' }}>{f.pct}%</b>
+                </div>
+              ))}
+              {worst >= 0 && worstDrop >= 10 && (
+                <div className="u-warn">{worstDrop}% of people stop at {funnel[worst].label}. Try making it shorter or optional.</div>
+              )}
             </div>
-            {started > 0 && (
-              <div className="u-card u-col" style={{ gap: 12 }}>
-                <h3 className="u-h3">Where people stop</h3>
-                {funnel.map((f, i) => (
-                  <div key={f.label} className="u-row" style={{ gap: 10 }}>
-                    <span className="u-small" style={{ width: 28, fontWeight: 600 }}>{f.label}</span>
-                    <div className={`u-bar is-thick ${i === worst && worstDrop >= 10 ? 'is-amber' : 'is-black'}`}><span style={{ width: `${f.pct}%` }} /></div>
-                    <b style={{ fontSize: 12, width: 36, textAlign: 'right' }}>{f.pct}%</b>
-                  </div>
-                ))}
-                {worst >= 0 && worstDrop >= 10 && (
-                  <div className="u-warn">{worstDrop}% of people stop at {funnel[worst].label}. Try making it shorter or easier to answer.</div>
-                )}
-              </div>
-            )}
-          </div>
+          ) : (
+            <div className="u-card u-small">No one has answered yet. Share the link to start collecting answers.</div>
+          )}
+
+          {survey.questions.slice(0, 1).map((q) => <QuestionCard key={q.id} q={q} n={1} />)}
+          {survey.questions.length > 1 && (
+            <Link href={`/surveys/${survey.id}?tab=questions`} className="u-link" style={{ alignSelf: 'center', fontSize: 14 }}>See all {survey.questions.length} questions</Link>
+          )}
         </>
+      )}
+
+      {tab === 'questions' && (
+        <div className="u-col" style={{ gap: 16 }}>
+          {survey.questions.map((q, i) => <QuestionCard key={q.id} q={q} n={i + 1} />)}
+          {survey.questions.length === 0 && <div className="u-card u-small">This survey has no questions.</div>}
+        </div>
       )}
     </div>
   )

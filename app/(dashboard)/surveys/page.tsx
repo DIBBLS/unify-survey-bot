@@ -92,7 +92,7 @@ export default async function SurveysPage({
               </div>
               <Link href={`/surveys/${s.id}`} style={{ textDecoration: 'none', color: 'inherit' }}>
                 <div style={{ fontWeight: 700, fontSize: 18, letterSpacing: '-0.01em' }}>{s.title}</div>
-                <div className="u-small" style={{ marginTop: 4 }}>{s.completed} responses · {s.questionsCount} questions</div>
+                <div className="u-small" style={{ marginTop: 4 }}>{s.completed} response{s.completed === 1 ? "" : "s"} · {s.questionsCount} questions</div>
               </Link>
               <div className="u-row">
                 <div className="u-bar"><span style={{ width: `${s.completionRate}%` }} /></div>

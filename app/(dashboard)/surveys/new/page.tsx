@@ -1,6 +1,7 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { createClient } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
 import { HugeiconsIcon } from '@hugeicons/react'
 import {
@@ -112,6 +113,15 @@ export default function NewSurveyPage() {
   const [publishing, setPublishing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [discardOpen, setDiscardOpen] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const [askingAs, setAskingAs] = useState('')
+
+  useEffect(() => {
+    createClient().auth.getUser().then(({ data }) => {
+      const u = data.user
+      setAskingAs(u?.user_metadata?.full_name || u?.email?.split('@')[0] || '')
+    }).catch(() => {})
+  }, [])
 
   const q = questions[active] ?? questions[0]
   const minutes = Math.max(1, Math.round(questions.length * 0.3))
@@ -234,10 +244,21 @@ export default function NewSurveyPage() {
             <input className="u-doc-title" placeholder="Name your survey" value={title} onChange={(e) => setTitle(e.target.value)} autoFocus />
             <textarea className="u-doc-intro" rows={3} placeholder="Add a short intro: what it’s for and who will see the answers." value={description} onChange={(e) => setDescription(e.target.value)} />
             <hr className="u-divider" />
-            <div className="u-card u-col" style={{ gap: 6 }}>
-              <span className="u-eyebrow">How people answer</span>
-              <div style={{ fontWeight: 600 }}>In WhatsApp, one question at a time</div>
-              <div className="u-small">After you publish, you get a link and a QR code. Tapping it opens a chat with the Unify Survey bot.</div>
+            <div className="u-card u-card-flush">
+              <div className="u-list-row" style={{ cursor: 'default' }}>
+                <div className="u-grow">
+                  <div className="u-small u-subtle">Asking as</div>
+                  <div style={{ fontWeight: 600, fontSize: 15 }}>{askingAs || 'Your name'}</div>
+                  <div className="u-small">Change it in Settings → Profile.</div>
+                </div>
+              </div>
+              <div className="u-list-row" style={{ cursor: 'default' }}>
+                <div className="u-grow">
+                  <div className="u-small u-subtle">How people answer</div>
+                  <div style={{ fontWeight: 600, fontSize: 15 }}>In WhatsApp, one question at a time</div>
+                  <div className="u-small">After you publish you get a link and a QR code that open the chat.</div>
+                </div>
+              </div>
             </div>
           </div>
           <div className="u-hide-mobile"><Preview title={title} description={description} questions={questions} active={0} /></div>
@@ -246,10 +267,10 @@ export default function NewSurveyPage() {
 
       {/* Step 2: questions */}
       {step === 1 && (
-        <div className="u-builder">
-          <div className="u-col" style={{ gap: 8 }}>
+        <div className={`u-builder ${editing ? 'is-editing' : ''}`}>
+          <div className="u-col u-list-col" style={{ gap: 8 }}>
             {questions.map((x, i) => (
-              <button key={x.id} className={`u-qcard ${i === active ? 'is-active' : ''}`} onClick={() => { setActive(i); setTypePicker(false) }}>
+              <button key={x.id} className={`u-qcard ${i === active ? 'is-active' : ''}`} onClick={() => { setActive(i); setTypePicker(false); setEditing(true) }}>
                 <span className="u-qnum">{i + 1}</span>
                 <div className="u-grow">
                   <div style={{ fontWeight: 600, fontSize: 13, lineHeight: 1.35 }}>{x.text.trim() || 'Untitled question'}</div>
@@ -257,7 +278,7 @@ export default function NewSurveyPage() {
                 </div>
               </button>
             ))}
-            <button className="u-add-q" onClick={() => setTypePicker(true)}>
+            <button className="u-add-q" onClick={() => { setTypePicker(true); setEditing(true) }}>
               <span className="u-plus"><HugeiconsIcon icon={Add01Icon} size={13} strokeWidth={2.5} /></span> Add question
             </button>
             <div className="u-row u-small" style={{ gap: 6 }}>
@@ -265,7 +286,11 @@ export default function NewSurveyPage() {
             </div>
           </div>
 
-          <div className="u-col" style={{ gap: 18 }}>
+          <div className="u-col u-editor-col" style={{ gap: 18 }}>
+            <div className="u-row-between u-hide-desktop">
+              <span style={{ fontWeight: 600 }}>{typePicker ? 'New question' : `Question ${active + 1} of ${questions.length}`}</span>
+              <button className="u-link" style={{ fontSize: 14 }} onClick={() => { setEditing(false); setTypePicker(false) }}>Done</button>
+            </div>
             {typePicker ? (
               <div className="u-card u-col" style={{ gap: 14 }}>
                 <div className="u-row-between">
@@ -339,9 +364,6 @@ export default function NewSurveyPage() {
                 {q.type === 'text' && <div className="u-option" style={{ color: 'var(--u-subtle)' }}>People type their answer in the chat</div>}
 
                 <div className="u-hint"><HugeiconsIcon icon={Message01Icon} size={15} /> {hintFor(q)}</div>
-                <button className="u-btn u-btn-ghost u-btn-sm u-hide-desktop" onClick={() => setTypePicker(true)}>
-                  <HugeiconsIcon icon={Add01Icon} size={14} /> Add another question
-                </button>
               </>
             )}
           </div>

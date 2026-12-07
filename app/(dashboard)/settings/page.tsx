@@ -4,6 +4,7 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { WhatsappIcon, Tick01Icon } from '@hugeicons/core-free-icons'
 import { createClient } from '@/lib/supabase-server'
 import CopyLink from '@/components/v2/CopyLink'
+import SignOutButton from '@/components/v2/SignOutButton'
 
 function isConfigured(name: string) {
   const value = process.env[name]
@@ -52,6 +53,10 @@ export default async function SettingsPage() {
                 <div className="u-small">{user.email}</div>
               </div>
             </div>
+          </div>
+
+          <div className="u-card u-card-flush">
+            <SignOutButton />
           </div>
 
           <details className="u-card">

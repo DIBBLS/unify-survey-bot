@@ -51,6 +51,8 @@ export default async function DashboardPage() {
             </div>
             <div style={{ fontSize: 14, opacity: 0.6 }}>Tap + to write the questions. We handle WhatsApp, reminders and results.</div>
           </div>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/box-boy.png" alt="" className="u-mascot" />
         </div>
 
         <div className="u-row-between">
@@ -163,7 +165,7 @@ export default async function DashboardPage() {
           <Link key={s.id} href={`/surveys/${s.id}`} className="u-list-row">
             <div className="u-grow">
               <div style={{ fontWeight: 600, fontSize: 15 }}>{s.title}</div>
-              <div className="u-small">{s.completed} responses · {s.questionsCount} questions</div>
+              <div className="u-small">{s.completed} response{s.completed === 1 ? "" : "s"} · {s.questionsCount} questions</div>
             </div>
             <span className="u-hide-mobile"><StatusBadge status={s.status} /></span>
             <div className="u-col" style={{ gap: 4, alignItems: 'flex-end', width: 90 }}>
